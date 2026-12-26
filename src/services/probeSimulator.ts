@@ -5,24 +5,24 @@ export function createProbeFromCut(
   id: string,
   name: string,
   cut: CutPreset,
-  mode: 'simulated' | 'bluetooth' = 'simulated',
+  mode: 'simulated' | 'bluetooth' = 'bluetooth',
   autoStart = false
 ): ProbeDevice {
   const doneness = cut.donenessOptions[Math.min(1, cut.donenessOptions.length - 1)] ?? cut.donenessOptions[0];
   const methodSpec = COOKING_METHODS.find((m) => m.name === cut.defaultMethod) ?? COOKING_METHODS[0];
-  const baseTempF = 48;
+  const baseTempF = 68; // Ambient room temperature waiting for live probe data
   const sensorsF: [number, number, number, number, number] = [
-    baseTempF + 2.4,
-    baseTempF + 1.1,
     baseTempF,
-    baseTempF + 1.4,
-    baseTempF + 3.2,
+    baseTempF,
+    baseTempF,
+    baseTempF,
+    baseTempF,
   ];
 
   const initialSample: TempSample = {
     elapsedSec: 0,
     internalF: baseTempF,
-    ambientF: autoStart ? methodSpec.typicalAmbientF * 0.65 : 72,
+    ambientF: 68,
     sensorsF,
   };
 
@@ -31,10 +31,10 @@ export function createProbeFromCut(
     name,
     serial: `MP-${Math.floor(100000 + Math.random() * 899999)}`,
     mode,
-    connected: true,
-    rssiDbm: -61,
-    batteryPercent: 92,
-    estimatedBatteryHours: 22.1,
+    connected: false,
+    rssiDbm: -72,
+    batteryPercent: 100,
+    estimatedBatteryHours: 24.0,
     protein: cut.protein,
     cutId: cut.id,
     cutName: cut.name,
@@ -43,14 +43,14 @@ export function createProbeFromCut(
     targetTempF: doneness.targetF,
     carryoverF: doneness.carryoverF,
     restMinutes: cut.defaultRestMinutes,
-    stage: autoStart ? 'cooking' : 'ready',
+    stage: 'ready',
     isRunning: autoStart,
-    speedMultiplier: 10,
+    speedMultiplier: 1,
     elapsedSec: 0,
     restElapsedSec: 0,
     estimatedTotalSec: cut.estimatedTotalMinutes * 60,
     internalF: baseTempF,
-    ambientF: initialSample.ambientF,
+    ambientF: 68,
     targetAmbientF: cut.defaultAmbientF,
     sensorsF,
     lowestSensorIndex: 2,
@@ -69,15 +69,9 @@ export function createInitialProbes(): ProbeDevice[] {
   const ribeye = CUT_PRESETS[0];
   const chicken = CUT_PRESETS[2];
 
-  const p1 = createProbeFromCut('probe_1', 'MEATER Pro #1', ribeye, 'simulated', true);
-  // Pre-seed a few minutes of telemetry so the chart and curves look active immediately
-  let seeded = p1;
-  for (let i = 0; i < 14; i++) {
-    seeded = advanceProbeTick(seeded, 25).probe;
-  }
-
-  const p2 = createProbeFromCut('probe_2', 'MEATER Pro #2', chicken, 'simulated', false);
-  return [seeded, p2];
+  const p1 = createProbeFromCut('probe_1', 'MEATER Pro #1', ribeye, 'bluetooth', false);
+  const p2 = createProbeFromCut('probe_2', 'MEATER Pro #2', chicken, 'bluetooth', false);
+  return [p1, p2];
 }
 
 export function advanceProbeTick(
@@ -97,92 +91,47 @@ export function advanceProbeTick(
   let elapsedSec = probe.elapsedSec + dtSec;
   let restElapsedSec = probe.restElapsedSec;
 
-  // Ambient chamber physics
   const desiredAmbient =
     stage === 'resting' || stage === 'remove_from_heat' ? 74 : probe.targetAmbientF;
-  const ambientOscillation = Math.sin(elapsedSec / 22) * 3.5;
-  const ambientApproach = (desiredAmbient - probe.ambientF) * Math.min(0.35, dtSec / 18);
-  const nextAmbientF = Math.min(
-    1020,
-    Math.max(40, probe.ambientF + ambientApproach + (stage === 'cooking' ? ambientOscillation * 0.25 : 0))
-  );
+  const nextAmbientF = desiredAmbient;
 
-  // Core heating / carryover physics
   let nextInternalF = probe.internalF;
   if (stage === 'cooking' || stage === 'remove_from_heat') {
     const tempDelta = Math.max(5, nextAmbientF - probe.internalF);
-    // Realistic Newton cooling/heating curve scaled to cut duration
-    const baseRateFPerSec = (tempDelta / 3800) * (1 + (probe.targetAmbientF > 350 ? 0.55 : 0));
-    // Simulate slight smoker stall around 160-170F for high target cuts
-    const inStall = probe.targetTempF > 185 && probe.internalF > 158 && probe.internalF < 172;
-    const stallFactor = inStall ? 0.42 : 1;
-    nextInternalF = Math.min(221, probe.internalF + baseRateFPerSec * stallFactor * dtSec);
+    const baseRateFPerSec = (tempDelta / 4200);
+    nextInternalF = Math.min(221, probe.internalF + baseRateFPerSec * dtSec);
   } else if (stage === 'resting') {
     restElapsedSec += dtSec;
     const restProgress = Math.min(1, restElapsedSec / Math.max(60, probe.restMinutes * 60));
     const carryoverTarget = Math.min(221, pullTempF + probe.carryoverF);
-    const rise = (carryoverTarget - probe.internalF) * (restProgress < 0.7 ? 0.14 : 0.04) * Math.min(4, dtSec / 5);
-    nextInternalF = Math.min(carryoverTarget + 0.6, probe.internalF + Math.max(0, rise));
+    const rise = (carryoverTarget - probe.internalF) * 0.05 * Math.min(4, dtSec / 5);
+    nextInternalF = Math.min(carryoverTarget + 0.5, probe.internalF + Math.max(0, rise));
   }
 
-  // 5-sensor spatial gradient along 130mm shaft (center sensors coolest during heating)
-  const gradientScale = stage === 'resting' ? 0.55 : Math.min(5.5, Math.max(0.8, (nextAmbientF - nextInternalF) / 70));
-  const offsets: [number, number, number, number, number] = [
-    gradientScale * 0.55,
-    gradientScale * 0.18,
-    0,
-    gradientScale * 0.25,
-    gradientScale * 0.85,
-  ];
   const sensorsF: [number, number, number, number, number] = [
-    Number((nextInternalF + offsets[0]).toFixed(1)),
-    Number((nextInternalF + offsets[1]).toFixed(1)),
-    Number((nextInternalF + offsets[2]).toFixed(1)),
-    Number((nextInternalF + offsets[3]).toFixed(1)),
-    Number((nextInternalF + offsets[4]).toFixed(1)),
+    nextInternalF,
+    nextInternalF,
+    nextInternalF,
+    nextInternalF,
+    nextInternalF,
   ];
 
-  let lowestSensorIndex = 0;
-  for (let i = 1; i < sensorsF.length; i++) {
-    if (sensorsF[i] < sensorsF[lowestSensorIndex]) {
-      lowestSensorIndex = i;
-    }
-  }
-  const trueLowestF = sensorsF[lowestSensorIndex];
+  let lowestSensorIndex = 2;
 
-  // Stage transitions & Smart Estimator
-  if (stage === 'cooking' && trueLowestF >= pullTempF) {
+  if (stage === 'cooking' && nextInternalF >= pullTempF) {
     stage = 'remove_from_heat';
-    activeAlertMessage = `Pull ${probe.cutName} from heat now (${trueLowestF.toFixed(1)}°F). Carryover heat will finish to ${probe.targetTempF}°F.`;
+    activeAlertMessage = `Pull ${probe.cutName} from heat now (${nextInternalF.toFixed(1)}°F).`;
     alertTriggered = 'pull';
   } else if (stage === 'resting' && restElapsedSec >= probe.restMinutes * 60) {
     stage = 'done';
-    activeAlertMessage = `${probe.cutName} resting complete (${trueLowestF.toFixed(1)}°F). Ready to slice and serve.`;
+    activeAlertMessage = `${probe.cutName} resting complete.`;
     alertTriggered = 'done';
-  } else if (
-    stage === 'cooking' &&
-    nextAmbientF > probe.alerts.ambientMaxF &&
-    probe.activeAlertMessage === null
-  ) {
-    activeAlertMessage = `Ambient temperature (${Math.round(nextAmbientF)}°F) exceeded pit upper alert (${Math.round(probe.alerts.ambientMaxF)}°F).`;
-    alertTriggered = 'warning';
-  } else if (
-    stage === 'cooking' &&
-    nextAmbientF < probe.alerts.ambientMinF &&
-    elapsedSec > 120 &&
-    probe.activeAlertMessage === null
-  ) {
-    activeAlertMessage = `Ambient temperature (${Math.round(nextAmbientF)}°F) dropped below pit minimum (${Math.round(probe.alerts.ambientMinF)}°F).`;
-    alertTriggered = 'warning';
   }
 
-  // Dynamic remaining cook estimate
-  const remainingDeg = Math.max(0, pullTempF - trueLowestF);
-  const instRate = Math.max(0.015, (nextAmbientF - trueLowestF) / 3600);
-  const estimatedRemainingSec = remainingDeg / instRate;
+  const remainingDeg = Math.max(0, pullTempF - nextInternalF);
+  const estimatedRemainingSec = remainingDeg / 0.02;
   const estimatedTotalSec = elapsedSec + estimatedRemainingSec;
 
-  // Append sample to history (keep up to 140 points by thinning if needed)
   const lastSample = probe.history[probe.history.length - 1];
   let nextHistory = probe.history;
   if (!lastSample || elapsedSec - lastSample.elapsedSec >= Math.max(5, dtSec)) {
@@ -190,14 +139,11 @@ export function advanceProbeTick(
       ...probe.history,
       {
         elapsedSec,
-        internalF: trueLowestF,
+        internalF: nextInternalF,
         ambientF: nextAmbientF,
         sensorsF,
       },
     ];
-    if (nextHistory.length > 140) {
-      nextHistory = nextHistory.filter((_, idx) => idx % 2 === 0 || idx === nextHistory.length - 1);
-    }
   }
 
   return {
@@ -208,14 +154,13 @@ export function advanceProbeTick(
       elapsedSec,
       restElapsedSec,
       estimatedTotalSec,
-      internalF: trueLowestF,
+      internalF: nextInternalF,
       ambientF: nextAmbientF,
       sensorsF,
       lowestSensorIndex,
       history: nextHistory,
       activeAlertMessage,
       isRunning: stage === 'done' ? false : probe.isRunning,
-      rssiDbm: -64 + Math.round(Math.sin(elapsedSec / 15) * 3),
     },
   };
 }

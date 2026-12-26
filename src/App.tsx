@@ -39,7 +39,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GuidedCookView } from './components/GuidedCookView';
 import { HardwareGuideView } from './components/HardwareGuideView';
 import { LiveDashboard } from './components/LiveDashboard';
-import { PWAInstallButton } from './components/PWAInstallButton';
 
 type ActiveTab = 'live' | 'guided' | 'history' | 'hardware';
 
@@ -418,9 +417,8 @@ function MeaterAppContent() {
             })}
           </nav>
 
-          {/* Zone 3: Primary Actions */}
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton />
+          {/* Zone 3: 1 Primary Action */}
+          <div className="shrink-0">
             <button
               type="button"
               onClick={() => setPairModalOpen(true)}

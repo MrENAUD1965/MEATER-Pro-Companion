@@ -28,7 +28,7 @@ interface GuidedCookViewProps {
   onDeleteCustomPreset: (id: string) => Promise<void>;
 }
 
-const CATEGORIES: ('All' | ProteinCategory)[] = ['All', 'Beef', 'Poultry', 'Pork', 'Fish', 'Lamb'];
+const CATEGORIES: ('All' | ProteinCategory)[] = ['All', 'Beef', 'Poultry', 'Pork', 'Fish', 'Lamb', 'Duck', 'Venison', 'Game', 'Seafood', 'Bakery'];
 
 export function GuidedCookView({
   unit,
@@ -285,10 +285,10 @@ export function GuidedCookView({
           <button
             type="button"
             onClick={handleStartCook}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition-colors shadow-sm"
           >
             <Play className="w-4 h-4" />
-            Launch Cook on {activeProbeName}
+            Complete Guided Setup &amp; Launch Live Cook
           </button>
 
           {/* Save Custom Preset */}
