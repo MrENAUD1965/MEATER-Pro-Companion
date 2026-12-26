@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidCookSession(data) {
+      return data.keys().hasAll([
+        'ownerId', 'protein', 'cut', 'doneness', 'cookingMethod',
+        'targetTempF', 'peakInternalF', 'peakAmbientF',
+        'durationMinutes', 'restMinutes', 'probeName',
+        'rating', 'notes', 'tempCurve', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'protein', 'cut', 'doneness', 'cookingMethod',
+        'targetTempF', 'peakInternalF', 'peakAmbientF',
+        'durationMinutes', 'restMinutes', 'probeName',
+        'rating', 'notes', 'tempCurve', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.protein is string && data.protein.size() >= 1 && data.protein.size() <= 64
+      && data.cut is string && data.cut.size() >= 1 && data.cut.size() <= 100
+      && data.doneness is string && data.doneness.size() >= 1 && data.doneness.size() <= 48
+      && data.cookingMethod is string && data.cookingMethod.size() >= 1 && data.cookingMethod.size() <= 64
+      && data.targetTempF is number && data.targetTempF >= 32 && data.targetTempF <= 221
+      && data.peakInternalF is number && data.peakInternalF >= 32 && data.peakInternalF <= 250
+      && data.peakAmbientF is number && data.peakAmbientF >= 32 && data.peakAmbientF <= 1050
+      && data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 4320
+      && data.restMinutes is number && data.restMinutes >= 0 && data.restMinutes <= 240
+      && data.probeName is string && data.probeName.size() >= 1 && data.probeName.size() <= 64
+      && data.rating is number && data.rating >= 1 && data.rating <= 5
+      && data.notes is string && data.notes.size() <= 1000
+      && data.tempCurve is list && data.tempCurve.size() >= 1 && data.tempCurve.size() <= 40 && data.tempCurve[0] is number
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomPreset(data) {
+      return data.keys().hasAll([
+        'ownerId', 'name', 'protein', 'cut', 'cookingMethod',
+        'targetTempF', 'ambientAlertMaxF', 'restMinutes', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'name', 'protein', 'cut', 'cookingMethod',
+        'targetTempF', 'ambientAlertMaxF', 'restMinutes', 'createdAt'
+      ])
+      && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+      && data.protein is string && data.protein.size() >= 1 && data.protein.size() <= 64
+      && data.cut is string && data.cut.size() >= 1 && data.cut.size() <= 100
+      && data.cookingMethod is string && data.cookingMethod.size() >= 1 && data.cookingMethod.size() <= 64
+      && data.targetTempF is number && data.targetTempF >= 32 && data.targetTempF <= 221
+      && data.ambientAlertMaxF is number && data.ambientAlertMaxF >= 100 && data.ambientAlertMaxF <= 1000
+      && data.restMinutes is number && data.restMinutes >= 0 && data.restMinutes <= 240
+      && data.createdAt is timestamp;
+    }
+
+    match /cookSessions/{cookId} {
+      allow get: if isSignedIn() && isValidId(cookId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(cookId)
+        && isValidCookSession(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(cookId)
+        && isValidCookSession(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'notes', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(cookId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /customPresets/{presetId} {
+      allow get: if isSignedIn() && isValidId(presetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(presetId)
+        && isValidCustomPreset(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(presetId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

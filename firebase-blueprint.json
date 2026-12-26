@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "CookSession": {
+      "title": "CookSession",
+      "description": "A completed or saved MEATER Pro wireless probe cooking session with thermal telemetry curve and tasting notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Authenticated user UID who recorded this cook."
+        },
+        "protein": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Primary protein category (e.g. Beef, Pork, Poultry, Fish, Lamb)."
+        },
+        "cut": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Specific cut name (e.g. Bone-In Ribeye, Whole Brisket)."
+        },
+        "doneness": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Selected doneness profile (e.g. Medium Rare, Tender)."
+        },
+        "cookingMethod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Heat source or appliance used (e.g. Pellet Smoker, Charcoal Grill, Cast Iron)."
+        },
+        "targetTempF": {
+          "type": "number",
+          "description": "Target internal temperature in Fahrenheit."
+        },
+        "peakInternalF": {
+          "type": "number",
+          "description": "Peak internal temperature reached including carryover in Fahrenheit."
+        },
+        "peakAmbientF": {
+          "type": "number",
+          "description": "Peak ambient chamber temperature recorded in Fahrenheit."
+        },
+        "durationMinutes": {
+          "type": "number",
+          "description": "Total active cooking duration in minutes."
+        },
+        "restMinutes": {
+          "type": "number",
+          "description": "Carryover rest period duration in minutes."
+        },
+        "probeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Label of the MEATER Pro probe used."
+        },
+        "rating": {
+          "type": "number",
+          "description": "User outcome rating from 1 to 5."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Tasting notes, seasoning details, or adjustments for next cook."
+        },
+        "tempCurve": {
+          "type": "array",
+          "description": "Bounded sample of internal temperature readings in Fahrenheit (1 to 40 points)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cook was logged."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cook was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "protein",
+        "cut",
+        "doneness",
+        "cookingMethod",
+        "targetTempF",
+        "peakInternalF",
+        "peakAmbientF",
+        "durationMinutes",
+        "restMinutes",
+        "probeName",
+        "rating",
+        "notes",
+        "tempCurve",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomPreset": {
+      "title": "CustomPreset",
+      "description": "User-saved custom thermal target and ambient alert profile for MEATER Pro probes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Authenticated user UID who owns this preset."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Custom preset display title."
+        },
+        "protein": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "cut": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "cookingMethod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "targetTempF": {
+          "type": "number"
+        },
+        "ambientAlertMaxF": {
+          "type": "number"
+        },
+        "restMinutes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "protein",
+        "cut",
+        "cookingMethod",
+        "targetTempF",
+        "ambientAlertMaxF",
+        "restMinutes",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/cookSessions/{cookId}": {
+      "schema": {
+        "$ref": "#/entities/CookSession"
+      },
+      "description": "Per-user saved MEATER Pro cook history records."
+    },
+    "/customPresets/{presetId}": {
+      "schema": {
+        "$ref": "#/entities/CustomPreset"
+      },
+      "description": "Per-user saved custom probe presets and thermal alert targets."
+    }
+  }
+}

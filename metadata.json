@@ -1,0 +1,6 @@
+{
+  "name": "MEATER Pro Companion",
+  "description": "Precision wireless meat thermometer telemetry dashboard, guided cook system, smart estimator, and cloud cook log for the MEATER Pro digital probe.",
+  "requestFramePermissions": ["bluetooth"],
+  "majorCapabilities": []
+}
